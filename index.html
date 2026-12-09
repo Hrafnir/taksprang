@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#151719">
+  <meta name="description" content="Løp, hopp og slå din egen rekord i Taksprang, et parkourspill i 3D med to baner.">
+  <title>Taksprang – Parkour i 3D</title>
+  <link rel="icon" href="./assets/merke.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/barlow-condensed-800-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="i-brand" viewBox="0 0 50 36"><path fill="currentColor" d="M0 32 18 4h7L7 32zm12 0L30 4h7L19 32zm12 0L42 4h8L32 32z"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3Zm13 0 6 6m0-6-6 6"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.6 1.4c-.7.9-2.1 1.3-2.1 3M12 16.6v.2"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.5"/><path d="M9 2.5h6m-3 .5v3m6.2 1.8 1.5-1.5M12 9.7v4.8l3 1.3"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 3h10v6a5 5 0 0 1-10 0V3Zm0 2H3v2a4 4 0 0 0 4.5 4M17 5h4v2a4 4 0 0 1-4.5 4M12 14v5m-5 2h10m-7-2h4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3.6a.9.9 0 0 1 1.4-.7l13 8.3a.95.95 0 0 1 0 1.6l-13 8.3a.9.9 0 0 1-1.4-.7z"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M9 3v6H3m12-6v6h6m0 6h-6v6m-6 0v-6H3"/></symbol>
+    <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 6v4"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .2 7"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m14 2-9 12h6l-1 8 9-13h-6l1-7Z"/></symbol>
+    <symbol id="i-jump" viewBox="0 0 24 24"><path d="m5 13 7-7 7 7m-14 6 7-7 7 7"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="4"/></symbol>
+  </defs></svg>
+
+  <header class="masthead"><div class="mast-inner">
+    <div class="brand" aria-label="Taksprang"><svg class="brand-mark"><use href="#i-brand"/></svg><span>TAKSPRANG</span></div>
+    <span class="brand-kind">PARKOUR 3D</span>
+    <div class="head-actions">
+      <button class="head-button" id="audio" type="button" aria-pressed="false"><svg class="icon"><use href="#i-muted"/></svg><span>Lyd av</span></button>
+      <span class="head-divider"></span>
+      <button class="head-button" id="help" type="button" aria-label="Slik spiller du"><svg class="icon"><use href="#i-help"/></svg><span>Slik spiller du</span></button>
+    </div>
+  </div></header>
+  <main>
+    <section class="title-row" aria-labelledby="course-title">
+      <div><div class="eyebrow"><span class="racing-stripe" aria-hidden="true"></span>TIDSLØP<span class="slash">/</span><span id="course-number">BANE 01</span></div>
+        <h1 id="course-title">Taklinja</h1></div>
+      <div class="record"><div class="record-icon"><svg class="icon"><use href="#i-trophy"/></svg></div><div><span class="mono-label">PERSONLIG REKORD</span><strong id="record-time" aria-label="Ingen rekord ennå">– – : – – , – –</strong></div></div>
+    </section>
+
+    <section class="console" id="console" aria-label="Spillområde">
+      <div class="viewport" id="viewport" data-state="ready">
+        <canvas id="world" tabindex="0" aria-label="Parkourbane i 3D"></canvas>
+        <div class="hud top-left"><svg class="icon"><use href="#i-clock"/></svg><div><span class="hud-label">LØPSTID</span><strong class="timer" id="timer">00:00<span>,00</span></strong></div></div>
+        <div class="hud top-right"><span class="live-dot"></span><span id="status">KLAR TIL START</span></div>
+        <div id="reticle" aria-hidden="true"></div>
+        <div class="hud effects" id="effects" hidden></div>
+        <div class="message" id="event-message" role="status"></div>
+        <div class="start-actions" id="start-actions"><button class="primary" id="start" type="button"><svg class="icon"><use href="#i-play"/></svg>Start løp</button></div>
+        <div class="corner-tag" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="pause-screen" id="overlay" hidden><div class="overlay-box"><span class="eyebrow overlay-kicker"></span><h2 id="overlay-title"></h2><p id="result-text" hidden></p><div class="overlay-controls"><button class="primary" id="overlay-primary"></button><button class="secondary" id="overlay-secondary"></button></div></div></div>
+        <div id="touch-controls" aria-label="Berøringskontroller"><div id="stick" aria-label="Styrespak"><span></span></div><button id="touch-jump" aria-label="Hopp"><svg class="icon"><use href="#i-jump"/></svg></button></div>
+      </div>
+      <div class="control-bar">
+        <div class="desktop-controls">
+          <span class="control"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>Bevegelse</span>
+          <span class="control"><kbd>Space</kbd>Hopp</span>
+          <span class="control mouse-control"><svg class="icon"><use href="#i-mouse"/></svg>Se rundt</span>
+          <span class="control"><kbd>R</kbd>Omstart</span>
+        </div>
+        <div class="touch-hint">Styrespak for å løpe · Sveip for å se rundt</div>
+        <div class="bar-actions"><button id="pause" title="Pause (Esc)" aria-label="Sett på pause" hidden><svg class="icon"><use href="#i-pause"/></svg></button><button id="fullscreen" title="Fullskjerm" aria-label="Fullskjerm"><svg class="icon"><use href="#i-expand"/></svg></button></div>
+      </div>
+    </section>
+
+    <section class="picker" aria-labelledby="picker-title"><div class="picker-heading"><h2 id="picker-title">Velg bane</h2><span class="section-rule"></span><span class="count">02 BANER</span></div>
+      <div class="course-grid" id="course-grid"></div>
+    </section>
+  </main>
+  <dialog id="guide"><div class="guide-inner">
+    <button class="dialog-close" id="close-guide" aria-label="Lukk"><svg class="icon"><use href="#i-close"/></svg></button>
+    <div class="eyebrow"><span class="racing-stripe"></span>TAKSPRANG</div><h2>Slik spiller du</h2>
+    <p>Følg pilene over takene og nå målporten så raskt du kan. Hopper du utenfor, fortsetter du fra siste sjekkpunkt mens klokka går.</p>
+    <div class="guide-lines"><div><b>W A S D</b><span>Beveg deg</span></div><div><b>Mus / ← →</b><span>Se rundt</span></div><div><b>Space</b><span>Hopp</span></div><div><b>Esc / P</b><span>Pause</span></div><div><b>R</b><span>Start løpet på nytt</span></div></div>
+    <p class="guide-mobile">På berøringsskjerm bruker du styrespaken, sveiper for å se rundt og trykker på hoppknappen.</p>
+    <h3>Power-ups</h3><div class="power-line"><svg class="icon"><use href="#i-bolt"/></svg><span><b>Fartsboost</b> gir deg ekstra fart.</span></div><div class="power-line jump"><svg class="icon"><use href="#i-jump"/></svg><span><b>Superhopp</b> lar deg hoppe høyere.</span></div>
+  </div></dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

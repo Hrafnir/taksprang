@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 102" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="evening" x2=".15" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ce806f"/><stop offset=".72" stop-color="#f6b583"/><stop offset="1" stop-color="#f8cd9b"/>
+    </linearGradient>
+    <g id="box">
+      <path fill="currentColor" d="m0 0 17-10L53 0v13L36 23 0 13z"/>
+      <path fill="#fff2cb" opacity=".3" d="m0 0 17-10L53 0 36 10z"/>
+      <path fill="#182e38" opacity=".32" d="M36 10 53 0v13L36 23z"/>
+      <path stroke="#26373b" opacity=".38" stroke-width=".8" fill="none" d="M2 2v10m3-9v10m3-9v10m3-9v10m3-9v10m3-9v10m3-9v10m3-9v10m3-9v10m3-9v10m3-9v10m3-9v10m6-10v10m7-15v10"/>
+      <path stroke="#ffeac3" opacity=".5" stroke-width=".6" fill="none" d="m2 .8 33 9.1M38 10l13-8m-8 6v9m5-12v9M4-.8l14-8m-7 10 14-8m-7 10 14-8m-7 10 14-8m-7 10 14-8"/>
+      <path fill="#efdfb9" d="m3 3 3 .8v1.3l-3-.8z"/>
+    </g>
+  </defs>
+  <path fill="url(#evening)" d="M0 0h180v102H0z"/>
+  <circle cx="127" cy="24" r="12" fill="#ffde9f"/>
+  <g fill="none" stroke="#ffe0b0" opacity=".44" stroke-width=".7">
+    <path d="M4 14h34m-17 1.7h30m-1-8h21m58 26h27m-21 2h31"/>
+  </g>
+  <path fill="#bf8780" d="m0 39 16-7 10 2 11-6 13 3 13-5 17 3 12-6 8 3 16 1 18-6 17 7 15-2 19 6v17H0z"/>
+  <path fill="#9e8380" d="m0 40 16-1 4-3 8-1 10 4 18-4 10 2 7-3 16 4 11-2 8 3 7-4 5 1 7-4 18 3 8-3 13 7 11-2 8 3v12H0z"/>
+  <g stroke="#977d73" fill="none" stroke-linejoin="round">
+    <path stroke-width="1.1" d="M12 42V27h13v15m-15-14 17-4 9 4m-13-2-4-5-6 7m8 0 12-1m-4 1v6"/>
+    <path stroke-width=".9" d="M56 38V25h7v13m-10-12 9-3 12-6-2-1-12 7m-1 2v-6l-4 6m17-6v9"/>
+  </g>
+  <path fill="#8e9d99" d="M0 42h180v30H0z"/>
+  <path fill="#efd0a3" opacity=".8" d="m105 45 32-1-8 1.6-18 1zm-4 4 39-1-10 1.5-23 .7zm-5 4 35-1-2 1.2-25 .7zm20 3 15-.7-3 1.3-13 .4z"/>
+  <path fill="#6d807b" d="m-6 47 47-1 26-2-8 5-45 3z"/>
+  <path fill="#c1b19a" d="m4 45 6-4h14v4l16 .2-.5 1z"/>
+  <path fill="#d6c0a2" d="M12 40v-2h6v3z"/>
+  <path fill="#657b7a" d="M13 39h3v1h-3z"/>
+  <!-- The backlit gantry and its counterweight stand beyond the quay. -->
+  <path fill="#85615c" d="m108 54 3-28 3-.8-3 29zm18 0 1-30 3-1-.6 31zm17 8 1-26 3-2v29z"/>
+  <g fill="none" stroke-linejoin="round">
+    <path stroke="#855e58" stroke-width="1.4" d="m109 54 19-30m-.3 29-14-27m17-2 16 36m-18-8 16-17"/>
+    <path stroke="#a25546" stroke-width="2.6" d="m127 58 2-35 17 10-1 29m-16-38-18 4-3 26"/>
+    <path stroke="#c67553" stroke-width="1.3" d="m129 24 15 38m2-28-18 23"/>
+    <path stroke="#79554e" stroke-width="1.8" d="m95 27 51-15 29-2-29 6-50 14z"/>
+    <path stroke="#b3654c" stroke-width="1.15" d="m99 27 3 .6 2-2 3 .6 2-2 3 .6 2-2 3 .6 2-2 3 .6 2-2 3 .6 2-2 3 .6 2-2 3 .6 2-2 3 .6"/>
+    <path stroke="#86594c" stroke-width="1.15" d="m122 20 9-12 12 7m-12-7-3 11m3-11 34 3"/>
+    <path stroke="#685753" stroke-width=".7" d="m160 14-.3 13m5-14-.3 13m-5.2 1.7 5-1"/>
+  </g>
+  <path fill="#c16f4d" d="m112 20 9-2.5 5 1.7v4l-9 2.5-5-1.7z"/>
+  <path fill="#794f49" d="m117 22 9-2.8v4l-9 2.5z"/>
+  <path fill="#9c5546" d="m156 27 8-2 5 2v3l-9 2-4-1z"/>
+  <path fill="#6e6e65" d="m-12 64 86-22 116 19v51H-9z"/>
+  <path fill="#a29d87" d="m-12 63 85-20 117 17-77 29z"/>
+  <path stroke="#dec19d" fill="none" stroke-width=".85" d="m-9 64 82-19 113 16M48 74l71-22"/>
+  <use href="#box" color="#879697" transform="translate(55 49) scale(.63)"/>
+  <use href="#box" color="#b76d51" transform="translate(77.6 55.3) scale(.63)"/>
+  <use href="#box" color="#b57856" transform="translate(83 47) scale(.55)"/>
+  <use href="#box" color="#aa6250" transform="translate(121 57) scale(.65)"/>
+  <use href="#box" color="#5a8488" transform="translate(121 49) scale(.65)"/>
+  <use href="#box" color="#d98a57" transform="translate(148 63) scale(.75)"/>
+  <use href="#box" color="#376873" transform="translate(27 63) scale(.9)"/>
+  <use href="#box" color="#db8953" transform="translate(27 52) scale(.9)"/>
+  <use href="#box" color="#4a777d" transform="translate(63 72) scale(.9)"/>
+  <use href="#box" color="#6f8a88" transform="translate(98 77) scale(.95)"/>
+  <use href="#box" color="#b5694c" transform="translate(132 87) scale(.95)"/>
+  <use href="#box" color="#d6814e" transform="translate(132 75) scale(.95)"/>
+  <use href="#box" color="#417480" transform="translate(-15 83) scale(1.22)"/>
+  <use href="#box" color="#53818a" transform="translate(-15 68) scale(1.22)"/>
+  <use href="#box" color="#b9684c" transform="translate(30 96) scale(1.18)"/>
+  <use href="#box" color="#e08c4e" transform="translate(30 81) scale(1.18)"/>
+  <path fill="#f9d663" d="m55 81 11-6.4 4 1.1-11 6.4zm9.9-7.4 6-3.4 3 1 .6 3.6-2.5 1.5-.7-2.8-4.4 2.5z"/>
+  <use href="#box" color="#517b7b" transform="translate(88 100) scale(1.34)"/>
+</svg>
