@@ -1,6 +1,6 @@
 # Taksprang
 
-Et parkourspill i 3D. Finn raskeste vei over takene i **Taklinja** og mellom lasteplattformene i **Containerhavna**. Fartsboost og superhopp hjelper deg over åpningene. Etter et fall starter du ved siste sjekkpunkt mens tiden fortsetter å gå. Personlige rekorder lagres per bane i nettleseren.
+Et parkourspill i 3D. Finn raskeste vei over takene i **Taklinja** og mellom lasteplattformene i **Containerhavna**. Klatre over vegger, hopp over hekker, finn veien rundt sperringer og rull under portene. Fartsboost og superhopp finnes langs rutene.
 
 [Spill Taksprang på GitHub Pages](https://hrafnir.github.io/taksprang/)
 
@@ -11,10 +11,15 @@ Et parkourspill i 3D. Finn raskeste vei over takene i **Taklinja** og mellom las
 | Løp og gå sidelengs | W, A, S, D |
 | Se rundt | Mus, dra med musen eller bruk venstre og høyre piltast |
 | Hopp | Mellomrom |
+| Klatre | Gå frem mot en merket vegg og hold mellomrom |
+| Rull under en lav port | E på bakken |
+| Rull etter et langt fall | Trykk E i lufta like før landing |
 | Pause | Esc eller P |
 | Start løpet på nytt | R |
 
-På mobil styrer du med styrespaken til venstre, sveiper for å se rundt og trykker på hoppknappen til høyre.
+På mobil styrer du med styrespaken til venstre og sveiper for å se rundt. Hold hoppknappen for å klatre. Bruk **Rull** under porter og like før en hard landing.
+
+Bommer du på et tak eller lander for hardt, fortsetter du fra siste sjekkpunkt mens klokka går. Hver hinderløype har sin egen personlige rekord som lagres i nettleseren. Tidene fra de opprinnelige banene ligger separat.
 
 ## Kjør lokalt
 

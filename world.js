@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import { courseObstacleSurfaces, parkourCamera } from './world-lite.js?v=2';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = '#f2efe1';
@@ -559,8 +560,11 @@ function route(city, b, materials, level, port) {
       const off=Math.min(w*.17,Math.max(-w*.17,dx*.2));
       const arrowWidth=Math.min(w*.53,i===0?4.8:3.2);
       const arrowZ = i===0 ? z-d*.12 : n+Math.max(1.5,d*.28);
-      arrow(b,x+off,y,arrowZ,arrowWidth,yaw);
-      if(i===0 || p.checkpoint) arrow(b,x+off,y,arrowZ+arrowWidth*.42,arrowWidth,yaw);
+      const arrowsOverlap=(level.obstacles ?? []).some(o=>o.platformIndex===i && Math.abs(o.z-arrowZ)<o.d/2+arrowWidth*.66);
+      if(!p.dropLanding && !arrowsOverlap) {
+        arrow(b,x+off,y,arrowZ,arrowWidth,yaw);
+        if(i===0 || p.checkpoint) arrow(b,x+off,y,arrowZ+arrowWidth*.42,arrowWidth,yaw);
+      }
       b.box(x,y+.014,n+.22,w-.6,.021,.16,YELLOW);
       // Short diagonal hazard marks wrap from the top down the roof lip.
       for(let k=l+.42;k<r-.2;k+=.74) {
@@ -606,6 +610,40 @@ function route(city, b, materials, level, port) {
       }
     }
   });
+}
+
+function addCourseObstacles(city,level) {
+  const positions=[], normals=[], colors=[], indices=[];
+  const color=new THREE.Color(), a=new THREE.Vector3(), ab=new THREE.Vector3(), ac=new THREE.Vector3();
+  const normal=new THREE.Vector3();
+  function polygon(points,n,tint,offset) {
+    const start=positions.length/3;
+    color.set(tint);
+    for(const p of points) {
+      positions.push(p[0]+n[0]*offset,p[1]+n[1]*offset,p[2]+n[2]*offset);
+      normals.push(...n);
+      colors.push(color.r,color.g,color.b);
+    }
+    a.fromArray(points[0]); ab.fromArray(points[1]).sub(a); ac.fromArray(points[2]).sub(a);
+    const reverse=ab.cross(ac).dot(normal.fromArray(n))<0;
+    for(let i=1;i<points.length-1;i++) {
+      if(reverse) indices.push(start,start+i+1,start+i);
+      else indices.push(start,start+i,start+i+1);
+    }
+  }
+  for(const surface of courseObstacleSurfaces(level)) {
+    if(surface.color) polygon(surface.points,surface.normal,surface.color,0);
+    surface.marks.forEach((mark,i)=>polygon(mark.points,surface.normal,mark.color,.002+i*.00028));
+  }
+  if(!indices.length) return;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  const props=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.90,metalness:.045}));
+  props.castShadow=props.receiveShadow=true;
+  city.add(props);
 }
 
 function createPickup(type) {
@@ -656,6 +694,7 @@ function disposeGroup(group) {
 export class World {
   constructor(canvas) {
     this.canvas = canvas;
+    this.reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.renderer = new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.75));
@@ -712,6 +751,7 @@ export class World {
     background(this.city,b,mats,level,port);
     route(this.city,b,mats,level,port);
     b.bake();
+    addCourseObstacles(this.city,level);
     this.pickups=level.pickups.map(p=>{
       const pickup=createPickup(p.type);
       pickup.group.position.set(p.x,p.y,p.z);
@@ -737,6 +777,7 @@ export class World {
     if (!this.level) return;
     const first=this.level.platforms[0];
     if (mode==='ready') {
+      this.eye=null;
       const compact=this.canvas.clientWidth<640;
       const side = Number(this.level.id)===2 ? -1:1;
       this.camera.fov=compact?65:52;
@@ -745,8 +786,9 @@ export class World {
       this.camera.lookAt(this.look);
     } else {
       this.camera.fov=player.speedTime>0?78:73;
-      this.camera.position.set(player.x,player.y+1.67,player.z);
-      this.camera.rotation.set(player.pitch || 0,player.yaw || 0,0,'YXZ');
+      const eye=this.eye=parkourCamera(player,this.reducedMotion?.matches,this.level,t,this.eye);
+      this.camera.position.set(player.x,player.y+eye.height,player.z);
+      this.camera.rotation.set((player.pitch || 0)+eye.pitch,player.yaw || 0,eye.bank,'YXZ');
     }
     const cx=this.camera.position.x, cz=this.camera.position.z;
     if(Math.abs(cx-this.lightFocus.x)>13 || Math.abs(cz-14-this.lightFocus.z)>14) this.shiftLight(cx,cz-14);

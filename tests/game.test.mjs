@@ -1,76 +1,153 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { courses, Game } from '../game.js';
+import { createRunner } from './runner.mjs';
 
-// Follow the roof centers using the same movement and camera inputs as a player.
-function runFrame(game, fps = 60) {
-  const { level, player } = game;
-  const roof = level.platforms[player.platformIndex];
-  const target = level.platforms.find((p, i) => i > 0 && player.z > p.z + 0.2)
-    ?? level.platforms.at(-1);
-  const targetZ = target.finish ? level.finishZ - 1 : target.z;
-  const yaw = Math.atan2(player.x - target.x, player.z - targetZ);
-  game.step(1 / fps, {
-    forward: 1,
-    lookX: Math.max(-0.12, Math.min(0.12, player.yaw - yaw)),
-    jump: Boolean(roof && !roof.finish && player.z < roof.z - roof.d / 2 + 0.8),
-  });
-}
-
-function until(condition, step) {
-  for (let frame = 0; frame < 3600; frame++) {
+function until(game, condition, runner, fps=60, seconds=90) {
+  for (let frame=0; frame<fps*seconds; frame++) {
     if (condition()) return;
-    step();
+    game.step(1/fps,runner(game));
   }
-  assert.fail('The runner did not reach the expected state within 3600 frames');
+  const p=game.player;
+  assert.fail(`Timed out on ${game.level.name} at x=${p.x.toFixed(2)} y=${p.y.toFixed(2)} z=${p.z.toFixed(2)}, ${game.falls} falls`);
 }
 
 for (const level of courses) {
   for (const fps of [30, 60, 120]) {
-    test(`${level.name} can be completed with every pickup at ${fps} fps`, () => {
-      const pickups = [];
-      const finishes = [];
-      const game = new Game(level, (name, data) => {
-        if (name === 'pickup') pickups.push(data.type);
-        if (name === 'finish') finishes.push(data.time);
-      });
+    test(`${level.name} is clearable with every pickup and obstacle at ${fps} fps`, () => {
+      const events=[], crossed=new Set(), landed=new Set(), hints=new Set();
+      const game=new Game(level,(name,data)=>events.push({name,data}));
+      const runner=createRunner(level);
       game.start();
-      until(() => game.state === 'finished', () => runFrame(game, fps));
-      assert.equal(game.falls, 0);
-      assert.deepEqual(pickups, level.pickups.map(item => item.type));
-      assert.equal(game.checkpoints, level.platforms.filter(roof => roof.checkpoint).length);
-      assert.equal(game.progress, 1);
-      assert.ok(game.elapsed > 0);
-      game.step(1, { forward: 1 });
-      assert.deepEqual(finishes, [game.elapsed]);
+      until(game,()=>game.state==='finished',g=>{
+        const p=g.player;
+        hints.add(g.hint);
+        if (p.grounded && p.platformIndex>=0) landed.add(p.platformIndex);
+        for (const [i,o] of level.obstacles.entries()) {
+          if (Math.abs(p.z-o.z)>.31) continue;
+          switch(o.type) {
+            case 'wall':
+            case 'hurdle':
+              assert.ok(p.y>=o.y+o.h-.025,`Must clear the top of ${o.type} on roof ${o.platformIndex}`);
+              break;
+            case 'block':
+              assert.ok(Math.abs(p.x-o.x)>o.w/2+.20,'Must steer around the offset block');
+              break;
+            case 'gate':
+              assert.ok(p.crouched && p.y+p.bodyHeight<=o.y,'Must pass underneath the gate at reduced height');
+              break;
+          }
+          crossed.add(i);
+        }
+        return runner(g);
+      },fps);
+      assert.equal(game.falls,0);
+      assert.equal(crossed.size,level.obstacles.length);
+      assert.equal(landed.size,level.platforms.length);
+      assert.deepEqual(events.filter(e=>e.name==='climb').map(e=>e.data.index),
+        level.obstacles.flatMap((o,i)=>o.type==='wall'?[i]:[]));
+      assert.equal(events.filter(e=>e.name==='roll' && e.data.landing).length,1);
+      for (const hint of ['climb','gate','hurdle','drop','roll']) assert.ok(hints.has(hint),'Missing cue for '+hint);
+      assert.deepEqual(events.filter(e=>e.name==='pickup').map(e=>e.data.type),level.pickups.map(i=>i.type));
+      assert.equal(game.checkpoints,level.platforms.filter(roof=>roof.checkpoint).length);
+      assert.equal(game.progress,1);
+      const time=game.elapsed;
+      assert.ok(time>0);
+      game.step(1,{forward:1});
+      assert.equal(game.elapsed,time);
+      assert.deepEqual(events.filter(e=>e.name==='finish').map(e=>e.data.time),[time]);
     });
   }
 
-  test(`${level.name} preserves a paused run and recovers from a missed jump`, () => {
-    const game = new Game(level);
+  for (const [type,option] of [['wall','skipClimb'],['hurdle','skipHurdle'],['block','skipDetour'],['gate','skipGate']]) {
+    test(`${level.name} blocks a runner who runs straight into the ${type}`,()=>{
+      const target=level.obstacles.find(o=>o.type===type), near=target.z+target.d/2+.27;
+      const game=new Game(level);
+      const runner=createRunner(level,{[option]:true});
+      game.start();
+      until(game,()=>game.player.z<near+.45,runner);
+      for(let frame=0;frame<120;frame++) game.step(1/60,runner(game));
+      assert.ok(Math.abs(game.player.z-near)<.18,'Runner must remain against the near face');
+      assert.equal(game.falls,0);
+      assert.equal(game.state,'playing');
+    });
+  }
+
+  for (const early of [false,true]) test(`${level.name} returns a hard landing with ${early?'a premature':'no'} roll to the checkpoint`,()=>{
+    const events=[];
+    const game=new Game(level,(name,data)=>events.push({name,data}));
+    const runner=createRunner(level,{skipLanding:true});
+    const landing=level.platforms.findIndex(p=>p.dropLanding);
+    const cliff=level.platforms[landing-1];
     game.start();
-    until(() => game.checkpoints === 1, () => runFrame(game));
-    const checkpoint = game.player.platformIndex;
-    const savedItems = new Set(game.player.collected);
-    until(() => game.player.collected.size > savedItems.size, () => runFrame(game));
-    const beforePause = { ...game.player };
-    const time = game.elapsed;
+    let pressed=false;
+    until(game,()=>game.falls>0,g=>{
+      const input=runner(g), p=g.player;
+      if (early && !pressed && !p.grounded && p.z < cliff.z-cliff.d/2) {
+        input.roll=true;
+        pressed=true;
+      }
+      return input;
+    });
+    assert.equal(pressed,early);
+    assert.deepEqual(events.filter(e=>e.name==='fall').map(e=>e.data.reason),['impact']);
+    assert.equal(game.falls,1);
+    assert.equal(game.checkpointIndex,landing-1);
+    assert.equal(game.player.platformIndex,landing-1);
+    assert.equal(game.player.grounded,true);
+    until(game,()=>game.state==='finished',createRunner(level));
+    assert.equal(game.falls,1);
+  });
+
+  for (const retap of [false,true]) {
+    const action = retap ? 'a fresh timed press saves the landing' : 'holding the early press cannot re-arm the roll';
+    test(`${level.name}: ${action}`,()=>{
+      const events=[];
+      const game=new Game(level,(name,data)=>events.push({name,data}));
+      const runner=createRunner(level,{skipLanding:true});
+      const landing=level.platforms.findIndex(p=>p.dropLanding);
+      game.start();
+      until(game,()=>game.checkpointIndex===landing-1 && !game.player.grounded && game.hint==='drop',runner);
+      events.length=0;
+      game.step(1/60,{...runner(game),roll:true});
+      assert.deepEqual(events.map(e=>e.name),['rollEarly']);
+      assert.equal(game.player.rollArmed,false);
+      // Keep E held in one case. Release it for the whole interval in the other.
+      until(game,()=>game.hint==='roll',g=>({...runner(g),roll:!retap}));
+      until(game,()=>game.falls>0 || game.player.platformIndex===landing,g=>({...runner(g),roll:true}));
+      assert.equal(events.filter(e=>e.name==='rollEarly').length,1);
+      const rolls=events.filter(e=>e.name==='roll').map(e=>e.data);
+      assert.deepEqual(rolls,retap ? [
+        {landing:false,airborne:true},
+        {landing:true,airborne:false},
+      ] : []);
+      assert.deepEqual(events.filter(e=>e.name==='fall').map(e=>e.data.reason),retap?[]:['impact']);
+    });
+  }
+
+  test(`${level.name} preserves a paused run and restores checkpoint items after a fall`,()=>{
+    const game=new Game(level),runner=createRunner(level);
+    game.start();
+    until(game,()=>game.checkpoints===1,runner);
+    const checkpoint=game.checkpointIndex, savedItems=new Set(game.player.collected);
+    until(game,()=>game.player.collected.size>savedItems.size,runner);
+    const beforePause={...game.player},time=game.elapsed;
     game.pause();
-    game.step(1, { forward: 1, jump: true, lookX: 0.2 });
-    assert.equal(game.elapsed, time);
-    assert.deepEqual(game.player, beforePause);
+    game.step(1,{forward:1,jump:true,roll:true,lookX:.2});
+    assert.equal(game.elapsed,time);
+    assert.deepEqual(game.player,beforePause);
     game.resume();
-    until(() => game.falls === 1, () => game.step(1 / 60, { strafe: 1 }));
-    assert.ok(game.elapsed > time);
-    assert.equal(game.player.platformIndex, checkpoint);
-    assert.deepEqual(game.player.collected, savedItems);
-    assert.equal(game.player.jumpTime, 0);
-    until(() => game.state === 'finished', () => runFrame(game));
-    assert.equal(game.falls, 1);
-    assert.equal(game.player.collected.size, level.pickups.length);
+    until(game,()=>game.falls===1,()=>({strafe:1}));
+    assert.ok(game.elapsed>time);
+    assert.equal(game.player.platformIndex,checkpoint);
+    assert.deepEqual(game.player.collected,savedItems);
+    assert.equal(game.player.jumpTime,0);
+    until(game,()=>game.state==='finished',runner);
+    assert.equal(game.falls,1);
+    assert.equal(game.player.collected.size,level.pickups.length);
     game.reset();
-    assert.equal(game.state, 'ready');
-    assert.equal(game.elapsed, 0);
-    assert.equal(game.falls, 0);
+    assert.equal(game.state,'ready');
+    assert.equal(game.elapsed,0);
+    assert.equal(game.falls,0);
   });
 }

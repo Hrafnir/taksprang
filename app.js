@@ -1,6 +1,6 @@
-import { courses, Game } from './game.js';
-import { World } from './world.js';
-import { LiteWorld } from './world-lite.js';
+import { courses, Game } from './game.js?v=2';
+import { World } from './world.js?v=2';
+import { LiteWorld } from './world-lite.js?v=2';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -20,8 +20,10 @@ const courseInfo = [
   { image: 'taklinja', difficulty: 'Lett', terrain: '8 tak' },
   { image: 'containerhavna', difficulty: 'Krevende', terrain: '10 plattformer' }
 ];
+// Obstacle layouts have separate times so a record always represents this course.
+const recordKey = level => 'record.parkour2.' + level.id;
 const records = courses.map(level => {
-  const value = Number(readSetting('record.' + level.id));
+  const value = Number(readSetting(recordKey(level)));
   return Number.isFinite(value) && value > 0 ? value : Infinity;
 });
 const grid = $('course-grid');
@@ -55,15 +57,17 @@ try {
 const game = new Game(courses[0], onGameEvent);
 const viewport = $('viewport');
 const held = new Set();
-const controls = { forward: 0, strafe: 0, jump: false, lookX: 0, lookY: 0 };
+const controls = { forward: 0, strafe: 0, jump: false, roll: false, lookX: 0, lookY: 0 };
 let movePointer = null;
 let viewPointer = null;
+let jumpPointer = null;
 let pointerPosition;
 let stickOrigin;
 let recentRoof = 0;
 let messageUntil = 0;
 let lastTimer = '';
 let lastBuffs = '';
+let lastHint;
 let bestRun = false;
 let sound = readSetting('sound') === 'on';
 let audioContext;
@@ -73,8 +77,8 @@ let lastRender = -Infinity;
 
 function resetInputs() {
   held.clear();
-  Object.assign(controls, { forward: 0, strafe: 0, jump: false, lookX: 0, lookY: 0 });
-  movePointer = viewPointer = null;
+  Object.assign(controls, { forward: 0, strafe: 0, jump: false, roll: false, lookX: 0, lookY: 0 });
+  movePointer = viewPointer = jumpPointer = null;
   $('stick').firstElementChild.style.transform = '';
 }
 function updateSoundButton() {
@@ -118,7 +122,13 @@ function onGameEvent(name, info) {
   switch (name) {
     case 'fall':
       recentRoof = game.checkpointIndex;
-      notify(game.checkpointIndex ? 'Tilbake til sjekkpunktet' : 'Tilbake på starttaket');
+      if (info.reason === 'impact') {
+        const action = document.documentElement.classList.contains('touch') ? 'Rull' : 'E';
+        notify('Hard landing! Trykk ' + action + ' like før du treffer bakken.');
+        messageUntil = performance.now() + 2800;
+      } else {
+        notify(game.checkpointIndex ? 'Tilbake til sjekkpunktet' : 'Tilbake på starttaket');
+      }
       chime(160, 72, .22);
       break;
     case 'land':
@@ -126,6 +136,18 @@ function onGameEvent(name, info) {
       chime(92, 50, .075, .027);
       break;
     case 'jump': chime(126, 215, .12, .036); break;
+    case 'climb': chime(135, 250, .19, .035); break;
+    case 'rollEarly':
+      notify('For tidlig. Trykk igjen rett før landing.');
+      break;
+    case 'roll':
+      if (info.landing) {
+        notify('Myk landing!');
+        chime(250, 440, .16, .05);
+      } else {
+        chime(145, 72, .16, .04);
+      }
+      break;
     case 'pickup':
       notify(info.type === 'speed' ? 'Fartsboost!' : 'Superhopp!');
       chime(420, 840, .16); chime(630, 1000, .17, .045, .09);
@@ -134,7 +156,7 @@ function onGameEvent(name, info) {
     case 'finish': {
       const i = courses.indexOf(game.level);
       bestRun = info.time < records[i];
-      if (bestRun) { records[i] = info.time; writeSetting('record.' + game.level.id, String(info.time)); }
+      if (bestRun) { records[i] = info.time; writeSetting(recordKey(game.level), String(info.time)); }
       chime(440, 550, .17); chime(550, 660, .2, .055, .13); chime(660, 880, .4, .06, .27);
       resetInputs();
       releaseMouse();
@@ -229,6 +251,35 @@ function updateHud() {
     jumpTime > 0 ? '<span class="buff jump">' + icon('jump') + 'Hopp · ' + Math.ceil(jumpTime) + ' s</span>' : ''
   ].join('') : '';
   if (buffs !== lastBuffs) { $('effects').innerHTML = buffs; $('effects').hidden = !buffs; lastBuffs = buffs; }
+  updateActionHint();
+}
+
+const actionHints = {
+  climb: { key: 'Hold Space', touch: 'Hold Hopp', text: 'Klatre opp veggen' },
+  hurdle: { key: 'Space', touch: 'Hopp', text: 'Hopp over hekken' },
+  gate: { key: 'E', touch: 'Rull', text: 'Rull under porten' },
+  drop: { text: 'Langt fall · gjør deg klar til å rulle' },
+  roll: { key: 'E', touch: 'Rull', text: 'Rull nå for en myk landing' },
+  armed: { text: 'Klar til å lande' }
+};
+function updateActionHint() {
+  const hint = game.state === 'playing' ? (game.player.rollArmed ? 'armed' : game.hint) : '';
+  const touch = document.documentElement.classList.contains('touch');
+  const signature = (hint || '') + (touch ? '-touch' : '');
+  if (lastHint === signature) return;
+  lastHint = signature;
+  const info = actionHints[hint];
+  const prompt = $('action-hint');
+  prompt.hidden = !info;
+  prompt.dataset.action = hint || '';
+  if (info) {
+    $('action-key').hidden = !info.key;
+    $('action-key').textContent = (touch ? info.touch : info.key) || '';
+    $('action-text').textContent = info.text;
+  }
+  $('touch-jump').classList.toggle('suggested', hint === 'climb' || hint === 'hurdle');
+  $('touch-jump').lastElementChild.textContent = hint === 'climb' ? 'Klatre' : 'Hopp';
+  $('touch-roll').classList.toggle('suggested', hint === 'gate' || hint === 'roll');
 }
 
 $('start').addEventListener('click', begin);
@@ -298,11 +349,21 @@ $('stick').addEventListener('pointermove', e => { if (e.pointerId === movePointe
 $('stick').addEventListener('lostpointercapture', () => {
   movePointer = null; controls.forward = controls.strafe = 0; $('stick').firstElementChild.style.transform = '';
 });
-$('touch-jump').addEventListener('pointerdown', e => { e.preventDefault(); controls.jump = true; });
+$('touch-jump').addEventListener('pointerdown', e => {
+  if (jumpPointer !== null) return;
+  e.preventDefault();
+  jumpPointer = e.pointerId;
+  $('touch-jump').setPointerCapture(e.pointerId);
+  controls.jump = true;
+});
+$('touch-jump').addEventListener('lostpointercapture', e => {
+  if (jumpPointer === e.pointerId) jumpPointer = null;
+});
+$('touch-roll').addEventListener('pointerdown', e => { e.preventDefault(); controls.roll = true; });
 if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch');
 window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') document.documentElement.classList.add('touch'); }, { passive: true });
 
-const playingKeys = new Set(['KeyW','KeyA','KeyS','KeyD','Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyR','KeyP','Escape']);
+const playingKeys = new Set(['KeyW','KeyA','KeyS','KeyD','Space','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyR','KeyP','Escape']);
 window.addEventListener('keydown', e => {
   if ($('guide').open) return;
   if (e.code === 'Escape' && expanded) { expanded = false; $('console').classList.remove('expanded'); fullscreenUI(); }
@@ -311,6 +372,7 @@ window.addEventListener('keydown', e => {
   e.preventDefault(); held.add(e.code);
   if (e.repeat) return;
   if (e.code === 'Space') controls.jump = true;
+  if (e.code === 'KeyE') controls.roll = true;
   if (e.code === 'KeyR') replay();
   if (e.code === 'KeyP' || e.code === 'Escape') pause();
 });
@@ -329,10 +391,10 @@ function frame(now) {
       forward: controls.forward + (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0),
       strafe: controls.strafe + down('KeyD') - down('KeyA'),
       lookX: controls.lookX + (down('ArrowRight') - down('ArrowLeft')) * 1.95 * Math.min(dt, .1),
-      lookY: controls.lookY, jump: controls.jump
+      lookY: controls.lookY, jump: controls.jump, jumpHeld: held.has('Space') || jumpPointer !== null, roll: controls.roll
     };
     game.step(dt, input);
-    controls.lookX = controls.lookY = 0; controls.jump = false;
+    controls.lookX = controls.lookY = 0; controls.jump = controls.roll = false;
     updateHud();
   }
   if (messageUntil && now > messageUntil) {

@@ -133,7 +133,7 @@ function addPlatform(scene, p, next, i, level) {
     const u=.055+.89*n/count;
     rect(roof,u,.029,u+.5/count,.052,'#ffcf2e');
   }
-  if (next) {
+  if (next && !p.dropLanding && !(level.obstacles ?? []).some(o=>o.platformIndex===i && Math.abs(o.z-p.z)<2.4)) {
     const angle = Math.atan2(next.x-p.x,p.z-next.z), co=Math.cos(angle), si=Math.sin(angle);
     const chevron = [[-.93,.55],[0,-.32],[.93,.55],[.93,-.03],[0,-.91],[-.93,-.03]];
     for (const offset of [.25,-.8]) {
@@ -142,7 +142,7 @@ function addPlatform(scene, p, next, i, level) {
     }
   }
   // Keep mechanical plant and parapets clear of the intended path.
-  const side = i%2 ? 1 : -1, x = p.x + side*(p.w/2-.74), z=p.z + p.d*.2;
+  const side = i%2 ? 1 : -1, x = p.x + side*(p.w/2+.64), z=p.z + p.d*.2;
   if (p.w>7.3 && !p.finish) {
     const unit=cityBlock(scene,x,y+.64,z,1.05,.64,1.36,metal);
     for(let k=1;k<7;k++) rect(unit.roof,.12,k/8,.88,k/8+.039,'#546d77');
@@ -165,6 +165,194 @@ function addPlatform(scene, p, next, i, level) {
       for(let k=0;k<20;k++) for(let j=0;j<2;j++) rect(roof,.07+k*.043,v+j*.021,.07+(k+1)*.043,v+(j+1)*.021,(k+j)%2?'#303b3d':'#f8f2dc');
     }
   }
+  return roof;
+}
+
+// These surfaces are also batched by the WebGL renderer, keeping visible extents
+// and painted instructions identical across both graphics modes.
+function polygonMark(surface, uv, color) {
+  const [a,b,,d]=surface.points;
+  mark(surface,uv.map(([u,v])=>a.map((n,i)=>n+(b[i]-n)*u+(d[i]-n)*v)),color);
+}
+
+function verticalChevron(surface,u,v,halfW,height,up,color) {
+  const t=height*.39, h=up?height:-height, tY=up?t:-t;
+  polygonMark(surface,[[u-halfW,v],[u,v+h],[u,v+h-tY],[u-halfW,v-tY]],color);
+  polygonMark(surface,[[u,v+h],[u+halfW,v],[u+halfW,v-tY],[u,v+h-tY]],color);
+}
+
+function diagonalStrip(surface,from,to,count,base,accent) {
+  rect(surface,0,from,1,to,base);
+  const step=1/count;
+  for(let i=0;i<count;i++) {
+    const x=i*step;
+    polygonMark(surface,[[x,from],[x+step*.44,from],[x+step*.89,to],[x+step*.45,to]],accent);
+  }
+}
+
+function addClimbWall(scene,o) {
+  const {x,y,z,w,h,d}=o;
+  const slab=cityBlock(scene,x,y+h,z,w,h,d,['#afbbb4','#77868a','#65777d']);
+  const seams=Math.max(3,Math.round(w/2.2));
+  for(const side of [slab.front,slab.back]) {
+    for(let i=0;i<seams;i++) {
+      const u=i/seams;
+      rect(side,u,.01,u+.009,.97,'#586b72');
+      rect(side,u+.009,.04,u+.014,.94,'#a6b2ac');
+      for(const v of [.20,.69]) {
+        const k=u+.055;
+        rect(side,k,v,k+.011,v+.037,'#596b6e');
+        rect(side,k,v+.038,k+.011,v+.049,'#a5afab');
+      }
+    }
+    rect(side,0,.485,1,.499,'#616e70');
+    rect(side,0,.500,1,.512,'#94a39d');
+    rect(side,0,.90,1,.978,'#ffd144');
+    rect(side,0,.863,1,.893,'#35474c');
+    rect(side,.5-1.10/w,.11,.5+1.10/w,.85,'#34474e');
+    const halfW=.64/w;
+    for(const v of [.34,.51]) verticalChevron(side,.5,v,halfW,.18,true,'#ffda39');
+  }
+  rect(slab.roof,0,.86,1,1,'#efd044');
+  rect(slab.roof,0,.08,1,.14,'#e2dbbd');
+  for(const side of [-1,1]) {
+    for(let row=0;row<4;row++) {
+      const px=x+side*(1.5+(row%2)*.42), py=y+h*(.14+.21*row);
+      const grip=cityBlock(scene,px,py+.075,z+d/2+.066,.62,.15,.13,yellow);
+      rect(grip.front,.08,.22,.92,.36,'#a37323');
+      rect(grip.front,.10,.52,.16,.67,'#434e47');
+      rect(grip.front,.84,.52,.90,.67,'#434e47');
+    }
+  }
+}
+
+function addHurdle(scene,o) {
+  const {x,y,z,w,h,d}=o;
+  const panel=cityBlock(scene,x,y+h,z,w,h,d,['#bac3ba','#627378','#4c6068']);
+  for(const side of [panel.front,panel.back]) {
+    rect(side,0,.12,1,.50,'#384b53');
+    for(let i=0;i<Math.ceil(w/.40);i++) {
+      const u=i*.40/w;
+      rect(side,u,.12,Math.min(u+.075/w,1),.50,'#8f9b96');
+    }
+    diagonalStrip(side,.54,.96,Math.max(10,Math.round(w/.52)),'#f6ca39','#303e41');
+    rect(side,0,.46,1,.52,'#abb6ac');
+  }
+  for(const u of [.04,.49,.94]) {
+    rect(panel.roof,u,.1,u+.019,.90,'#4e5d5d');
+  }
+}
+
+function addCrates(scene,o,p) {
+  const {x,y,z,w,h,d}=o;
+  const colorSet=[['#bf8c61','#976b4e','#865c47'],['#a77e5b','#936749','#85583d']];
+  const count=Math.max(2,Math.round(w/2.7));
+  for(let row=0;row<2;row++) for(let i=0;i<count;i++) {
+    const cw=w/count-.018, ch=h/2-.018, cx=x-w/2+(i+.5)*w/count;
+    const crate=cityBlock(scene,cx,y+(row+1)*h/2,z,cw,ch,d,colorSet[(i+row)%2]);
+    for(const side of [crate.front,crate.back,crate.left,crate.right]) {
+      for(const u of [.05,.89]) rect(side,u,.04,u+.06,.97,'#536065');
+      for(const v of [.015,.91]) rect(side,0,v,1,v+.065,'#536065');
+      for(const v of [.26,.51,.76]) rect(side,.12,v,.88,v+.012,'#6d523f');
+      for(const u of [.069,.909]) for(const v of [.12,.82]) rect(side,u,v,u+.018,v+.035,'#cfcebb');
+    }
+    for(const u of [.05,.89]) rect(crate.roof,u,0,u+.06,1,'#657273');
+    if(i === (x<p.x?count-1:0) && row===1) {
+      const s=crate.front, right=x<p.x;
+      rect(s,.21,.18,.80,.79,'#35464a');
+      const uv=[[.31,.40],[.56,.40],[.56,.29],[.72,.49],[.56,.69],[.56,.57],[.31,.57]];
+      const reflect=points=>points.map(([u,v])=>[right?u:1-u,v]);
+      polygonMark(s,reflect(uv.slice(0,2).concat([uv[5],uv[6]])),'#ffda4a');
+      polygonMark(s,reflect([uv[2],uv[3],uv[4]]),'#ffda4a');
+    }
+  }
+}
+
+function addRollGate(scene,o,p) {
+  const {x,y,z,w,h,d}=o;
+  const gate=cityBlock(scene,x,y+h,z,w,h,d,['#85989a','#667c83','#52686d']);
+  for(const side of [gate.front,gate.back]) {
+    const slats=Math.round(h/.19);
+    for(let i=0;i<slats;i++) {
+      const v=i/slats;
+      rect(side,.045,v,.955,Math.min(1,v+.019),'#4d646c');
+      rect(side,.045,v+.022,.955,Math.min(1,v+.036),'#96a8a4');
+    }
+    for(const u of [.018,.966]) rect(side,u,0,u+.016,1,'#3d5055');
+    rect(side,0,0,1,.068,'#8ef1cd');
+    rect(side,0,.071,1,.101,'#31484c');
+    rect(side,.5-.87/w,.20,.5+.87/w,.80,'#31474e');
+    for(const v of [.67,.49]) verticalChevron(side,.5,v,.52/w,.17,false,'#a5f5d8');
+  }
+  const l=x-w/2,r=x+w/2,back=z-d/2,front=z+d/2;
+  scene.push(face([[l,y,front],[r,y,front],[r,y,back],[l,y,back]],'#91c3ad',[0,-1,0]));
+  // Mount the shutter outside the playable roof width; its opening matches physics.
+  for(const side of [-1,1]) {
+    const px=x+side*(w/2-.07), support=cityBlock(scene,px,y+h+.02,z,.14,y+h-p.y+.02,d*.93,charcoal);
+    rect(support.front,.16,.12,.84,.22,'#b2f3d7');
+  }
+}
+
+function markLanding(roof,p) {
+  // The pad begins at the approaching (positive-z) lip, covering the expected landing area.
+  const u0=.16,u1=.84,v0=.61,v1=.96;
+  rect(roof,u0,v0,u1,v1,'#3f6264');
+  const dx=.14/p.w,dz=.14/p.d;
+  for(const u of [u0+.024,u1-.024]) for(const v of [v0+.018,v1-.018]) {
+    const uEnd=u+(u<.5?.11:-.11), vEnd=v+(v<(v0+v1)/2?.075:-.075);
+    rect(roof,Math.min(u,uEnd),v,Math.max(u,uEnd),v+dz,'#a0f4c9');
+    rect(roof,u,Math.min(v,vEnd),u+dx,Math.max(v,vEnd),'#a0f4c9');
+  }
+  const cv=(v0+v1)*.5;
+  for(const sign of [-1,1]) {
+    for(const radius of [.07,.14]) {
+      const tip=.5+sign*radius, end=tip+sign*.052, thick=.022;
+      polygonMark(roof,[[tip,cv],[end,cv+.065],[end+sign*thick,cv+.065],[tip+sign*thick,cv]],'#abf3c8');
+      polygonMark(roof,[[tip,cv],[end,cv-.065],[end+sign*thick,cv-.065],[tip+sign*thick,cv]],'#abf3c8');
+    }
+  }
+  polygonMark(roof,[[.5,cv-.027],[.5+.033,cv],[.5,cv+.027],[.5-.033,cv]],'#ffe044');
+}
+
+export function courseObstacleSurfaces(level,roofs=[]) {
+  const surfaces=[];
+  for(const o of level.obstacles ?? []) {
+    const p=level.platforms[o.platformIndex];
+    if(o.type==='wall') addClimbWall(surfaces,o);
+    if(o.type==='hurdle') addHurdle(surfaces,o);
+    if(o.type==='block') addCrates(surfaces,o,p);
+    if(o.type==='gate') addRollGate(surfaces,o,p);
+  }
+  level.platforms.forEach((p,i)=>{
+    if(!p.dropLanding) return;
+    let roof=roofs[i];
+    if(!roof) {
+      const l=p.x-p.w/2, r=p.x+p.w/2, n=p.z-p.d/2, s=p.z+p.d/2, y=p.y+.018;
+      roof=face([[l,y,n],[r,y,n],[r,y,s],[l,y,s]],null,[0,1,0]);
+      surfaces.push(roof);
+    }
+    markLanding(roof,p);
+  });
+  return surfaces;
+}
+
+export function parkourCamera(player,reducedMotion,level,time,previous) {
+  const body=player.bodyHeight ?? (player.crouched ? .78 : 1.72);
+  const phase=clamped(player.rollProgress ?? 0,0,1);
+  const ease=reducedMotion?0:Math.sin(Math.PI*phase)**2;
+  const target=Math.max(.43,body-.10-ease*.09);
+  const dt=previous ? clamped(time-previous.time,0,.25) : 0;
+  let height=previous ? target+(previous.height-target)*Math.exp(-20*dt) : target;
+  // Posture changes instantly for collision purposes. The camera eases into a
+  // roll unless a nearby shutter physically requires it to be lower already.
+  if(height>target && player.crouched) {
+    for(const o of level.obstacles ?? []) {
+      if(o.type==='gate' && player.y<o.y &&
+        Math.abs(player.x-o.x)<o.w/2+.25 && Math.abs(player.z-o.z)<o.d/2+.25)
+        height=Math.min(height,o.y-player.y-.09);
+    }
+  }
+  return {time,height,pitch:-.105*ease,bank:.10*ease*Math.sin(phase*2*Math.PI)};
 }
 
 export class LiteWorld {
@@ -173,6 +361,7 @@ export class LiteWorld {
     this.ctx = canvas.getContext('2d', { alpha: false });
     if (!this.ctx) throw new Error('Canvas 2D er utilgjengelig.');
     this.camera = {x:0,y:5,z:10,yaw:0,pitch:-.2};
+    this.reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.cache = new Map();
     this.scene = [];
   }
@@ -182,24 +371,28 @@ export class LiteWorld {
     this.cache.clear();
     this.haze = rgb(level.id===2?'#e1bfa4':'#bed4df');
     addSkyline(this.scene,level,randomSequence(1741+level.id));
-    level.platforms.forEach((p,i)=>addPlatform(this.scene,p,level.platforms[i+1],i,level));
+    const roofs=level.platforms.map((p,i)=>addPlatform(this.scene,p,level.platforms[i+1],i,level));
+    this.scene.push(...courseObstacleSurfaces(level,roofs));
   }
   setView(player,mode,t) {
     this.player=player;
     this.time=t;
     this.mode=mode;
     if (mode==='ready') {
+      this.eye=null;
       const p=this.level.platforms[0];
-      const drift=Math.sin(t*.12)*.35;
+      const drift=this.reducedMotion?.matches?0:Math.sin(t*.12)*.35;
       this.camera={x:p.x+6+drift,y:p.y+7.4,z:p.z+p.d*.65+3,yaw:.225,pitch:-.26};
     } else {
-      this.camera={x:player.x,y:player.y+1.62,z:player.z,yaw:player.yaw,pitch:player.pitch};
+      const eye=this.eye=parkourCamera(player,this.reducedMotion?.matches,this.level,t,this.eye);
+      this.camera={x:player.x,y:player.y+eye.height,z:player.z,yaw:player.yaw,pitch:player.pitch+eye.pitch,bank:eye.bank};
     }
   }
   transform(point) {
     const c=this.camera, x=point[0]-c.x, y=point[1]-c.y, z=point[2]-c.z;
     const depth=-this.sy*x-this.cy*z;
-    return [this.cy*x-this.sy*z,this.cp*y-this.sp*depth,depth*this.cp+y*this.sp];
+    const tx=this.cy*x-this.sy*z, ty=this.cp*y-this.sp*depth;
+    return [this.cb*tx+this.sb*ty,this.cb*ty-this.sb*tx,depth*this.cp+y*this.sp];
   }
   polygon(points,alreadyTransformed=false) {
     let cameraPoints=alreadyTransformed?points:points.map(p=>this.transform(p));
@@ -270,6 +463,7 @@ export class LiteWorld {
     this.w=w;this.h=h;this.f=h/(2*Math.tan((this.mode==='ready'?61:72)*Math.PI/360));
     this.cy=Math.cos(this.camera.yaw);this.sy=Math.sin(this.camera.yaw);
     this.cp=Math.cos(this.camera.pitch);this.sp=Math.sin(this.camera.pitch);
+    this.cb=Math.cos(this.camera.bank || 0);this.sb=Math.sin(this.camera.bank || 0);
     g.setTransform(c.width/w,0,0,c.height/h,0,0);
     this.drawSky();
     const objects=this.scene.slice();

@@ -8,7 +8,7 @@
   <title>Taksprang – Parkour i 3D</title>
   <link rel="icon" href="./assets/merke.svg" type="image/svg+xml">
   <link rel="preload" href="./assets/barlow-condensed-800-italic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=2">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -25,6 +25,7 @@
     <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .2 7"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m14 2-9 12h6l-1 8 9-13h-6l1-7Z"/></symbol>
     <symbol id="i-jump" viewBox="0 0 24 24"><path d="m5 13 7-7 7 7m-14 6 7-7 7 7"/></symbol>
+    <symbol id="i-roll" viewBox="0 0 24 24"><path d="M5 17a8 8 0 1 1 10 2.5M5 12v5h5"/><path d="M15 12a3 3 0 1 1-3-3"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="4"/></symbol>
@@ -54,17 +55,23 @@
         <div id="reticle" aria-hidden="true"></div>
         <div class="hud effects" id="effects" hidden></div>
         <div class="message" id="event-message" role="status"></div>
+        <div class="action-hint" id="action-hint" role="status" hidden><span class="action-key" id="action-key"></span><span id="action-text"></span></div>
         <div class="start-actions" id="start-actions"><button class="primary" id="start" type="button"><svg class="icon"><use href="#i-play"/></svg>Start løp</button></div>
         <div class="corner-tag" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
         <div class="pause-screen" id="overlay" hidden><div class="overlay-box"><span class="eyebrow overlay-kicker"></span><h2 id="overlay-title"></h2><p id="result-text" hidden></p><div class="overlay-controls"><button class="primary" id="overlay-primary"></button><button class="secondary" id="overlay-secondary"></button></div></div></div>
-        <div id="touch-controls" aria-label="Berøringskontroller"><div id="stick" aria-label="Styrespak"><span></span></div><button id="touch-jump" aria-label="Hopp"><svg class="icon"><use href="#i-jump"/></svg></button></div>
+        <div id="touch-controls" aria-label="Berøringskontroller">
+          <div id="stick" aria-label="Styrespak"><span></span></div>
+          <button id="touch-roll" class="touch-action" aria-label="Rull"><svg class="icon"><use href="#i-roll"/></svg><span>Rull</span></button>
+          <button id="touch-jump" class="touch-action" aria-label="Hopp eller hold for å klatre"><svg class="icon"><use href="#i-jump"/></svg><span>Hopp</span></button>
+        </div>
       </div>
       <div class="control-bar">
         <div class="desktop-controls">
           <span class="control"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>Bevegelse</span>
-          <span class="control"><kbd>Space</kbd>Hopp</span>
+          <span class="control"><kbd>Space</kbd>Hopp / klatre</span>
+          <span class="control"><kbd>E</kbd>Rull</span>
           <span class="control mouse-control"><svg class="icon"><use href="#i-mouse"/></svg>Se rundt</span>
-          <span class="control"><kbd>R</kbd>Omstart</span>
+          <span class="control restart-key"><kbd>R</kbd>Omstart</span>
         </div>
         <div class="touch-hint">Styrespak for å løpe · Sveip for å se rundt</div>
         <div class="bar-actions"><button id="pause" title="Pause (Esc)" aria-label="Sett på pause" hidden><svg class="icon"><use href="#i-pause"/></svg></button><button id="fullscreen" title="Fullskjerm" aria-label="Fullskjerm"><svg class="icon"><use href="#i-expand"/></svg></button></div>
@@ -78,11 +85,11 @@
   <dialog id="guide"><div class="guide-inner">
     <button class="dialog-close" id="close-guide" aria-label="Lukk"><svg class="icon"><use href="#i-close"/></svg></button>
     <div class="eyebrow"><span class="racing-stripe"></span>TAKSPRANG</div><h2>Slik spiller du</h2>
-    <p>Følg pilene over takene og nå målporten så raskt du kan. Hopper du utenfor, fortsetter du fra siste sjekkpunkt mens klokka går.</p>
-    <div class="guide-lines"><div><b>W A S D</b><span>Beveg deg</span></div><div><b>Mus / ← →</b><span>Se rundt</span></div><div><b>Space</b><span>Hopp</span></div><div><b>Esc / P</b><span>Pause</span></div><div><b>R</b><span>Start løpet på nytt</span></div></div>
-    <p class="guide-mobile">På berøringsskjerm bruker du styrespaken, sveiper for å se rundt og trykker på hoppknappen.</p>
+    <p>Følg pilene mot mål. Bommer du på et tak eller lander hardt, fortsetter du fra siste sjekkpunkt mens klokka går.</p>
+    <div class="guide-lines"><div><b>W A S D</b><span>Beveg deg</span></div><div><b>Mus / ← →</b><span>Se rundt</span></div><div><b>Space</b><span>Hopp over hekker og mellom tak</span></div><div><b>Frem + hold Space</b><span>Klatre opp en merket vegg</span></div><div><b>E</b><span>Rull under en port</span></div><div><b>E før landing</b><span>Ta imot et langt fall</span></div><div><b>Esc / P</b><span>Pause</span></div><div><b>R</b><span>Start løpet på nytt</span></div></div>
+    <p class="guide-mobile">På mobil styrer du med styrespaken og sveiper for å se rundt. Hold hoppknappen ved klatrevegger. Trykk på rulleknappen like før du treffer bakken etter et langt fall.</p>
     <h3>Power-ups</h3><div class="power-line"><svg class="icon"><use href="#i-bolt"/></svg><span><b>Fartsboost</b> gir deg ekstra fart.</span></div><div class="power-line jump"><svg class="icon"><use href="#i-jump"/></svg><span><b>Superhopp</b> lar deg hoppe høyere.</span></div>
   </div></dialog>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2"></script>
 </body>
 </html>
