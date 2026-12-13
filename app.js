@@ -1,6 +1,6 @@
-import { courses, Game } from './game.js?v=2';
-import { World } from './world.js?v=2';
-import { LiteWorld } from './world-lite.js?v=2';
+import { courses, Game } from './game.js?v=3';
+import { World } from './world.js?v=3';
+import { LiteWorld } from './world-lite.js?v=3';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -16,10 +16,7 @@ function writeSetting(key, value) {
   try { localStorage.setItem('taksprang.v1.' + key, value); } catch { /* In-memory state remains available. */ }
 }
 
-const courseInfo = [
-  { image: 'taklinja', difficulty: 'Lett', terrain: '8 tak' },
-  { image: 'containerhavna', difficulty: 'Krevende', terrain: '10 plattformer' }
-];
+const courseInfo = ['Lett', 'Krevende'];
 // Obstacle layouts have separate times so a record always represents this course.
 const recordKey = level => 'record.parkour2.' + level.id;
 const records = courses.map(level => {
@@ -28,31 +25,37 @@ const records = courses.map(level => {
 });
 const grid = $('course-grid');
 courses.forEach((level, index) => {
-  const info = courseInfo[index];
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'course-card';
-  button.setAttribute('aria-pressed', index === 0 ? 'true' : 'false');
-  button.innerHTML = '<img width="134" height="77" alt="" src="./assets/' + info.image + '.svg">' +
-    '<span class="card-body"><span class="card-index">BANE ' + pad(level.id) + '</span><span class="card-name">' + level.name +
-    '</span><span class="card-detail">' + info.difficulty + '<span class="detail-separator"></span>' + info.terrain +
-    '</span></span><span class="card-state">' + icon('check') + '</span>';
+  button.setAttribute('aria-pressed', String(index === 0));
+  button.innerHTML = '<img width="240" height="120" alt="" src="./assets/course-' + level.id + '.webp">' +
+    '<span class="card-index">' + pad(level.id) + '</span><span class="card-name">' + level.name + '</span>' +
+    '<span class="card-state">' + icon('check') + '</span>';
   button.addEventListener('click', () => { if (game.level !== level) selectCourse(level); });
   grid.append(button);
 });
 
 let canvas = $('world');
 let world;
-try {
-  world = new World(canvas);
-  world.setLevel(courses[0]);
-} catch (error) {
-  console.info('Viser 3D med Canvas-rendering.', error.message);
-  const replacement = canvas.cloneNode(false);
-  canvas.replaceWith(replacement);
-  canvas = replacement;
-  world = new LiteWorld(canvas);
-  world.setLevel(courses[0]);
+// Build only the selected scene. Setup can run before the timed part of a race.
+function loadWorld() {
+  if (world?.level === game.level) return;
+  try {
+    if (!world) {
+      const context = canvas.getContext('webgl2', {antialias:true, powerPreference:'high-performance'});
+      world = context ? new World(canvas, context) : new LiteWorld(canvas);
+    }
+    world.setLevel(game.level);
+  } catch (error) {
+    console.info('Viser 3D med Canvas-rendering.', error.message);
+    const replacement = canvas.cloneNode(false);
+    canvas.replaceWith(replacement);
+    canvas = replacement;
+    installCameraDrag();
+    world = new LiteWorld(canvas);
+    world.setLevel(game.level);
+  }
 }
 const game = new Game(courses[0], onGameEvent);
 const viewport = $('viewport');
@@ -74,6 +77,15 @@ let audioContext;
 let expanded = false;
 let previousFrame = 0;
 let lastRender = -Infinity;
+let tourIndex = -1;
+let waitingForMove = true;
+let previousBest = Infinity;
+let splits = [];
+let bestSplits = [];
+let splitUntil = 0;
+let lastSpeed = -1;
+let lastDistance = -1;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function resetInputs() {
   held.clear();
@@ -82,7 +94,8 @@ function resetInputs() {
   $('stick').firstElementChild.style.transform = '';
 }
 function updateSoundButton() {
-  $('audio').innerHTML = icon(sound ? 'volume' : 'muted') + '<span>' + (sound ? 'Lyd på' : 'Lyd av') + '</span>';
+  $('audio').innerHTML = icon(sound ? 'volume' : 'muted');
+  $('audio').title = sound ? 'Slå av lyd' : 'Slå på lyd';
   $('audio').setAttribute('aria-label', sound ? 'Slå av lyd' : 'Slå på lyd');
   $('audio').setAttribute('aria-pressed', String(sound));
 }
@@ -131,7 +144,25 @@ function onGameEvent(name, info) {
       }
       chime(160, 72, .22);
       break;
+    case 'vault':
+      notify('Rent sprang · ekstra fart');
+      messageUntil = performance.now() + 840;
+      break;
+    case 'mantle':
+      notify('Kantgrep!');
+      break;
     case 'land':
+      if (info.index > 0 && splits[info.index] === undefined) {
+        splits[info.index] = game.elapsed;
+        const target = bestSplits[info.index];
+        if (Number.isFinite(target)) {
+          const difference = game.elapsed - target;
+          $('split').textContent = formatDelta(difference);
+          $('split').classList.toggle('behind', difference > 0);
+          $('split').hidden = false;
+          splitUntil = game.elapsed + 2.5;
+        }
+      }
       recentRoof = info.index;
       chime(92, 50, .075, .027);
       break;
@@ -155,8 +186,13 @@ function onGameEvent(name, info) {
     case 'checkpoint': notify('Sjekkpunkt nådd'); chime(440, 660, .2); break;
     case 'finish': {
       const i = courses.indexOf(game.level);
-      bestRun = info.time < records[i];
-      if (bestRun) { records[i] = info.time; writeSetting(recordKey(game.level), String(info.time)); }
+      previousBest = records[i];
+      bestRun = info.time < previousBest;
+      if (bestRun) {
+        records[i] = info.time;
+        writeSetting(recordKey(game.level), String(info.time));
+        writeSetting(recordKey(game.level) + '.splits', JSON.stringify({time:info.time, splits}));
+      }
       chime(440, 550, .17); chime(550, 660, .2, .055, .13); chime(660, 880, .4, .06, .27);
       resetInputs();
       releaseMouse();
@@ -167,13 +203,29 @@ function onGameEvent(name, info) {
     case 'start': case 'resume': case 'pause': renderState(); break;
   }
 }
+function formatDelta(seconds) {
+  if (Math.abs(seconds) < .005) return '0,00 s';
+  return (seconds > 0 ? '+' : '−') + Math.abs(seconds).toFixed(2).replace('.', ',') + ' s';
+}
 function updateCourse() {
   const index = courses.indexOf(game.level);
   const record = records[index];
+  $('console').dataset.level = game.level.id;
+  const distance = game.startZ - game.level.finishZ;
+  $('length').textContent = Math.round(distance) + ' m';
+  $('difficulty').textContent = courseInfo[index];
+  $('hud-record').textContent = Number.isFinite(record) ? asTime(record) : '––:––,––';
+  $('gates').replaceChildren();
+  for (const roof of game.level.platforms.slice(1)) {
+    const point = document.createElement('i');
+    point.style.left = (game.startZ - roof.z) / distance * 100 + '%';
+    point.classList.toggle('checkpoint', Boolean(roof.checkpoint));
+    $('gates').append(point);
+  }
   $('course-number').textContent = 'BANE ' + pad(game.level.id);
   $('course-title').textContent = game.level.name;
   $('course-title').classList.toggle('long', game.level.name.length > 10);
-  $('record-time').textContent = Number.isFinite(record) ? asTime(record) : '––:––,––';
+  $('record-time').textContent = Number.isFinite(record) ? asTime(record) : 'Ingen rekord';
   $('record-time').setAttribute('aria-label', Number.isFinite(record) ? 'Personlig rekord ' + asTime(record) : 'Ingen rekord ennå');
   Array.from(grid.children).forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
 }
@@ -187,10 +239,19 @@ function acquireMouse() {
 }
 function begin() {
   if (game.state !== 'ready' && game.state !== 'paused') return;
+  tourIndex = -1;
   initAudio(); resetInputs();
+  loadWorld();
+  if (game.state === 'ready') {
+    try {
+      const saved = JSON.parse(readSetting(recordKey(game.level) + '.splits'));
+      bestSplits = saved?.time === records[courses.indexOf(game.level)] && Array.isArray(saved.splits) ? saved.splits : [];
+    } catch { bestSplits = []; }
+  }
   if (game.state === 'paused') game.resume(); else { game.start(); chime(480, 710, .16); }
   previousFrame = performance.now();
   acquireMouse();
+  lastRender = -Infinity;
 }
 function pause() {
   if (game.state !== 'playing') return;
@@ -206,20 +267,27 @@ function replay() {
 function resetRun() {
   resetInputs();
   recentRoof = 0; bestRun = false;
+  waitingForMove = true;
+  splits = [];
+  $('split').hidden = true;
+  splitUntil = 0;
+  tourIndex = -1;
   game.reset(game.level);
   $('event-message').classList.remove('shown');
   renderState();
 }
 function selectCourse(level) {
   game.reset(level);
-  releaseMouse();
-  world.setLevel(level);
-  resetRun(); updateCourse();
+  updateCourse();
   lastRender = -Infinity;
 }
 function renderState() {
-  viewport.dataset.state = game.state;
-  $('start-actions').hidden = game.state !== 'ready';
+  const mode = tourIndex >= 0 ? 'tour' : game.state;
+  $('console').dataset.state = viewport.dataset.state = mode;
+  $('tour').hidden = mode !== 'tour';
+  $('move-label').textContent = document.documentElement.classList.contains('touch') ?
+    'Beveg styrespaken for å starte klokka' : 'Beveg deg for å starte klokka';
+  $('move-tip').hidden = !waitingForMove;
   $('pause').hidden = game.state !== 'playing';
   const paused = game.state === 'paused', finished = game.state === 'finished';
   $('overlay').hidden = !(paused || finished);
@@ -227,10 +295,10 @@ function renderState() {
     $('event-message').classList.remove('shown');
     $('overlay').querySelector('.overlay-kicker').textContent = 'BANE ' + pad(game.level.id) + ' / ' + game.level.name.toUpperCase();
     $('overlay-title').textContent = paused ? 'Løpet er pauset' : bestRun ? 'Ny rekord!' : 'I mål!';
-    $('result-text').hidden = !finished;
-    if (finished) $('result-text').textContent = asTime(game.elapsed) + '  ·  ' + game.falls + ' fall';
+    $('result-text').textContent = asTime(game.elapsed) + '  ·  ' + game.falls + ' fall';
+    $('comparison').hidden = !finished || !Number.isFinite(previousBest);
+    if (!$('comparison').hidden) $('comparison').textContent = formatDelta(game.elapsed - previousBest) + ' mot forrige rekord';
     $('overlay-primary').innerHTML = icon(paused ? 'play' : 'repeat') + (paused ? 'Fortsett løp' : 'Prøv igjen');
-    $('overlay-secondary').textContent = paused ? 'Til start' : 'Bytt bane';
     if (finished) $('overlay-primary').focus({ preventScroll: true });
   }
   updateHud();
@@ -251,11 +319,20 @@ function updateHud() {
     jumpTime > 0 ? '<span class="buff jump">' + icon('jump') + 'Hopp · ' + Math.ceil(jumpTime) + ' s</span>' : ''
   ].join('') : '';
   if (buffs !== lastBuffs) { $('effects').innerHTML = buffs; $('effects').hidden = !buffs; lastBuffs = buffs; }
+  if (game.state === 'playing') {
+    const speed = Math.round(Math.hypot(game.player.vx,game.player.vz) * 3.6);
+    const left = Math.ceil((1 - game.progress) * (game.startZ - game.level.finishZ));
+    if (lastSpeed !== speed) { $('speed').textContent = speed; lastSpeed = speed; }
+    if (lastDistance !== left) { $('remaining').textContent = left + ' m igjen'; lastDistance = left; }
+    $('progress').style.transform = 'scaleX(' + game.progress + ')';
+    if (game.elapsed > splitUntil) $('split').hidden = true;
+  }
+  viewport.classList.toggle('boost', speedTime > 0 && game.state === 'playing');
   updateActionHint();
 }
 
 const actionHints = {
-  climb: { key: 'Hold Space', touch: 'Hold Hopp', text: 'Klatre opp veggen' },
+  climb: { key: 'Hold Space', touch: 'Hold Klatre', text: 'Løp mot veggen for å klatre' },
   hurdle: { key: 'Space', touch: 'Hopp', text: 'Hopp over hekken' },
   gate: { key: 'E', touch: 'Rull', text: 'Rull under porten' },
   drop: { text: 'Langt fall · gjør deg klar til å rulle' },
@@ -282,11 +359,62 @@ function updateActionHint() {
   $('touch-roll').classList.toggle('suggested', hint === 'gate' || hint === 'roll');
 }
 
+const tourTips = {
+  wall:'Hold hopp inne og løp mot klatreveggen.',
+  hurdle:'Hopp rett før hekken for å få ekstra fart.',
+  gate:'Rull under den lave porten.',
+  block:'Følg pila rundt kassene.'
+};
+function showRoof(index) {
+  const roofs = game.level.platforms;
+  if (index < 0 || index >= roofs.length) return;
+  tourIndex = index;
+  const roof = roofs[index];
+  const hurdle = game.level.obstacles.find(item => item.platformIndex === index);
+  const pickup = game.level.pickups.find(item => Math.abs(item.z - roof.z) < roof.d / 2);
+  let tip = 'Ta sats ved den gule kanten.';
+  if (pickup) tip = pickup.type === 'speed' ? 'Plukk opp lynet for ekstra fart.' : 'Plukk opp pilen for superhopp.';
+  if (hurdle) tip = tourTips[hurdle.type];
+  if (roofs[index + 1]?.dropLanding) tip = 'Langt fall i vente. Rull rett før landing.';
+  if (roof.dropLanding) tip = 'Sikt mot det grønne feltet og rull.';
+  if (roof.finish) tip = hurdle ? 'Hopp over siste hekk og kryss målstreken.' : 'Spurt gjennom målporten.';
+  $('tour-name').textContent = game.level.name;
+  $('tour-index').textContent = 'Del ' + pad(index + 1) + ' / ' + pad(roofs.length);
+  $('tour-info').textContent = tip;
+  $('prev-roof').disabled = index === 0;
+  $('next-roof').disabled = index === roofs.length - 1;
+  lastRender = -Infinity;
+}
+function previewRoof(t) {
+  const roof = game.level.platforms[tourIndex];
+  const offset = reducedMotion.matches ? 0 : Math.sin(t * .47) * 1.1;
+  const x = roof.x + Math.min(6, roof.w * .48) + offset;
+  const z = roof.z + roof.d * .5 + 3;
+  const y = roof.y + 6.5;
+  const yaw = Math.atan2(x - roof.x, z - roof.z);
+  const pitch = -Math.atan2(y + .7 - roof.y, Math.hypot(x - roof.x, z - roof.z));
+  world.setView({x,y,z,yaw,pitch,collected:game.player.collected}, 'tour', t);
+}
+function closeTour() {
+  tourIndex = -1;
+  renderState();
+  $('preview').focus({preventScroll:true});
+}
+$('preview').addEventListener('click', () => {
+  loadWorld();
+  showRoof(0);
+  renderState();
+  $('next-roof').focus({preventScroll:true});
+});
+$('prev-roof').addEventListener('click', () => showRoof(tourIndex - 1));
+$('next-roof').addEventListener('click', () => showRoof(tourIndex + 1));
+$('tour-back').addEventListener('click', closeTour);
+$('tour-start').addEventListener('click', begin);
 $('start').addEventListener('click', begin);
 $('pause').addEventListener('click', pause);
 $('overlay-primary').addEventListener('click', () => game.state === 'paused' ? begin() : replay());
 $('overlay-secondary').addEventListener('click', () => {
-  if (game.state === 'paused') resetRun(); else selectCourse(courses.find(c => c !== game.level));
+  resetRun();
   $('start').focus({ preventScroll: true });
 });
 $('help').addEventListener('click', () => {
@@ -320,19 +448,23 @@ document.addEventListener('mousemove', e => {
     controls.lookX += e.movementX * .00225; controls.lookY += e.movementY * .00225;
   }
 });
-canvas.addEventListener('pointerdown', e => {
-  if (game.state !== 'playing' || document.pointerLockElement === canvas || viewPointer !== null) return;
-  if (e.pointerType === 'touch') document.documentElement.classList.add('touch');
-  viewPointer = e.pointerId; pointerPosition = [e.clientX, e.clientY];
-  canvas.setPointerCapture(e.pointerId);
-});
-canvas.addEventListener('pointermove', e => {
-  if (e.pointerId !== viewPointer || document.pointerLockElement === canvas) return;
-  controls.lookX += (e.clientX - pointerPosition[0]) * .0055;
-  controls.lookY += (e.clientY - pointerPosition[1]) * .0055;
-  pointerPosition = [e.clientX, e.clientY];
-});
-canvas.addEventListener('lostpointercapture', () => { viewPointer = null; });
+function installCameraDrag() {
+  canvas.addEventListener('pointerdown', e => {
+    if (game.state !== 'playing' || document.pointerLockElement === canvas || viewPointer !== null) return;
+    if (e.pointerType === 'touch') document.documentElement.classList.add('touch');
+    viewPointer = e.pointerId;
+    pointerPosition = [e.clientX, e.clientY];
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId !== viewPointer || document.pointerLockElement === canvas) return;
+    controls.lookX += (e.clientX - pointerPosition[0]) * .0055;
+    controls.lookY += (e.clientY - pointerPosition[1]) * .0055;
+    pointerPosition = [e.clientX, e.clientY];
+  });
+  canvas.addEventListener('lostpointercapture', () => { viewPointer = null; });
+}
+installCameraDrag();
 function stickMove(e) {
   const dx = e.clientX - stickOrigin[0], dy = e.clientY - stickOrigin[1];
   const scale = Math.max(25, Math.hypot(dx, dy));
@@ -367,6 +499,17 @@ const playingKeys = new Set(['KeyW','KeyA','KeyS','KeyD','Space','KeyE','ArrowLe
 window.addEventListener('keydown', e => {
   if ($('guide').open) return;
   if (e.code === 'Escape' && expanded) { expanded = false; $('console').classList.remove('expanded'); fullscreenUI(); }
+  if (tourIndex >= 0) {
+    if (e.code === 'Escape') closeTour();
+    if (e.code === 'ArrowRight') showRoof(tourIndex + 1);
+    if (e.code === 'ArrowLeft') showRoof(tourIndex - 1);
+    return;
+  }
+  if (game.state === 'ready' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+    e.preventDefault();
+    selectCourse(courses.find(c => c !== game.level));
+    return;
+  }
   if (game.state === 'paused' && e.code === 'KeyP' && !e.repeat) { e.preventDefault(); begin(); return; }
   if (game.state !== 'playing' || !playingKeys.has(e.code)) return;
   e.preventDefault(); held.add(e.code);
@@ -393,7 +536,16 @@ function frame(now) {
       lookX: controls.lookX + (down('ArrowRight') - down('ArrowLeft')) * 1.95 * Math.min(dt, .1),
       lookY: controls.lookY, jump: controls.jump, jumpHeld: held.has('Space') || jumpPointer !== null, roll: controls.roll
     };
-    game.step(dt, input);
+    if (waitingForMove && (input.forward || input.strafe || input.jump || input.roll)) {
+      waitingForMove = false;
+      $('move-tip').hidden = true;
+    }
+    if (waitingForMove) {
+      game.player.yaw -= input.lookX;
+      game.player.pitch = Math.max(-1.35, Math.min(1.35, game.player.pitch - input.lookY));
+    } else {
+      game.step(dt, input);
+    }
     controls.lookX = controls.lookY = 0; controls.jump = controls.roll = false;
     updateHud();
   }
@@ -401,8 +553,9 @@ function frame(now) {
     $('event-message').classList.remove('shown');
     messageUntil = 0;
   }
-  if (!document.hidden && (game.state === 'playing' || now - lastRender >= 1000 / 15)) {
-    world.setView(game.player, game.state, now / 1000);
+  if (world && !document.hidden && (game.state === 'playing' || (tourIndex >= 0 && now - lastRender > 1000 / 30))) {
+    if (tourIndex >= 0) previewRoof(now / 1000);
+    else world.setView(game.player, game.state, now / 1000);
     world.render();
     lastRender = now;
   }

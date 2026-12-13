@@ -13,6 +13,55 @@ function until(game, condition, runner, fps=60, seconds=90) {
 }
 
 for (const level of courses) {
+  test(`${level.name} only catches a reachable short jump with Jump held`, () => {
+    function attempt(distance, holdJump) {
+      const events = [];
+      const game = new Game(level, (name, data) => events.push({name, data}));
+      const runner = createRunner(level, { skipLedge: true });
+      const start = level.platforms[0];
+      const takeoff = start.z - start.d / 2 + distance;
+      let jumped = false;
+      game.start();
+      until(game, () => game.falls || game.player.platformIndex === 1, () => {
+        const input = runner(game);
+        if (game.player.z <= takeoff && !jumped) {
+          input.jump = true;
+          jumped = true;
+        }
+        if (jumped) input.jumpHeld = holdJump;
+        return input;
+      });
+      return { game, events };
+    }
+
+    const { game, events } = attempt(4.3, true);
+    assert.equal(game.falls, 0);
+    assert.equal(game.player.y, level.platforms[1].y);
+    assert.equal(game.player.climbing, false);
+    assert.deepEqual(events.filter(e => e.name === 'mantle').map(e => e.data.index), [1]);
+    assert.ok(events.some(e => e.name === 'land' && e.data.index === 1));
+    assert.equal(attempt(4.3, false).game.falls, 1);
+    assert.equal(attempt(6, true).game.falls, 1);
+    assert.equal(attempt(.85, true).events.some(e => e.name === 'mantle'), false);
+  });
+
+  test(`${level.name} rewards a clean hurdle takeoff with a brief speed boost`, () => {
+    const events = [];
+    const game = new Game(level, (name, data) => events.push({name, data}));
+    const runner = createRunner(level);
+    const hurdle = level.obstacles.find(o => o.type === 'hurdle');
+    game.start();
+    until(game, () => game.player.vaulting, runner);
+    const takeoffSpeed = -game.player.vz;
+    until(game, () => game.player.z <= hurdle.z, runner);
+    assert.ok(game.player.y > hurdle.y + hurdle.h);
+    assert.ok(-game.player.vz > takeoffSpeed);
+    assert.equal(events.find(e => e.name === 'vault').data.index, level.obstacles.indexOf(hurdle));
+    until(game, () => game.player.grounded, runner);
+    assert.equal(game.player.vaulting, false);
+    assert.equal(game.falls, 0);
+  });
+
   for (const fps of [30, 60, 120]) {
     test(`${level.name} is clearable with every pickup and obstacle at ${fps} fps`, () => {
       const events=[], crossed=new Set(), landed=new Set(), hints=new Set();

@@ -9,6 +9,9 @@ const ROLL_WINDOW = 0.52;
 const HARD_DROP = 3.5;
 const GRAVITY = 18.5;
 const RUN_SPEED = 9.8;
+const VAULT_LIFT = 6.4;
+const VAULT_BOOST = 1.1;
+const LEDGE_REACH = 1.15;
 const EPS = 0.00001;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const smooth = t => t * t * (3 - 2 * t);
@@ -30,7 +33,7 @@ function makePlayer(platform, platformIndex, collected) {
     x: platform.x, z: platform.z + platform.d * 0.32, y: platform.y,
     yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0,
     grounded: true, platformIndex, collected, speedTime: 0, jumpTime: 0,
-    climbing: false, crouched: false, bodyHeight: STAND_HEIGHT,
+    climbing: false, vaulting: false, crouched: false, bodyHeight: STAND_HEIGHT,
     rollProgress: null, rollArmed: false,
   };
 }
@@ -60,6 +63,7 @@ export class Game {
     const platform = this.level.platforms[this.checkpointIndex];
     this.player = makePlayer(platform, this.checkpointIndex, new Set(this.checkpointItems));
     this.apex = platform.y;
+    this.jumped = false;
     this.jumpBuffer = 0;
     this.coyoteTime = 0;
     this.rollTime = 0;
@@ -206,24 +210,49 @@ export class Game {
     return hit;
   }
 
+  // A running jump over a low rail can use a quicker arc. Require clearance
+  // at both faces so a late press never pushes the runner through the rail.
+  vaultTarget() {
+    const p = this.player;
+    if (p.jumpTime > 0 || Math.abs(p.vz) < 6 || -p.vz * Math.cos(p.yaw) < 4) return;
+    const heightAt = t => p.y + (VAULT_LIFT - GRAVITY * t / 2) * t;
+    return this.obstacles.find(s => {
+      if (s.type !== 'hurdle') return false;
+      const enter = ((p.vz < 0 ? s.maxZ : s.minZ) - p.z) / p.vz;
+      const leave = enter + (s.maxZ - s.minZ) / Math.abs(p.vz);
+      const x = p.x + p.vx * (enter + leave) / 2;
+      return enter > 0 && x > s.minX && x < s.maxX &&
+        Math.min(heightAt(enter), heightAt(leave)) > s.top + .10;
+    });
+  }
+
   beginClimb(wall, axis, direction) {
     const p = this.player;
-    if (wall?.type !== 'wall' || p.y < wall.bottom - 0.2 || wall.top - p.y > 3.9) return false;
+    if (!wall) return false;
+    const ledge = wall.obstacleIndex === -1;
+    const rise = wall.top - p.y;
+    if (ledge) {
+      // A grab saves a short jump, never a walk off the roof or an unrolled drop.
+      if (!this.jumped || p.vy > 0 || rise > LEDGE_REACH || this.apex - wall.top >= HARD_DROP) return false;
+    } else if (wall.type !== 'wall' || p.y < wall.bottom - 0.2 || rise > 3.9) return false;
     const facing = axis === 'x' ? -Math.sin(p.yaw) : -Math.cos(p.yaw);
     if (facing * direction < 0.45) return false;
     // Move up along the contacted face, then inwards onto the cap.
     const inset = BODY_RADIUS + 0.23;
     this.climb = {
-      wall, x: p.x, y: p.y, z: p.z, t: 0, duration: 0.35 + (wall.top - p.y) / 6,
+      wall, x: p.x, y: p.y, z: p.z, t: 0, duration: ledge ? .21 + rise / 7 : .35 + rise / 6,
       endX: clamp(p.x + (axis === 'x' ? direction * inset : 0), wall.minX + inset, wall.maxX - inset),
       endZ: clamp(p.z + (axis === 'z' ? direction * inset : 0), wall.minZ + inset, wall.maxZ - inset),
     };
     p.climbing = true;
+    p.vaulting = false;
+    this.jumped = false;
     p.grounded = false;
     p.platformIndex = -1;
     p.vx = p.vy = p.vz = 0;
     this.jumpBuffer = this.coyoteTime = this.rollWindow = this.rollTime = 0;
-    this.onEvent('climb', { index: wall.obstacleIndex });
+    if (ledge) this.onEvent('mantle', { index: wall.platformIndex });
+    else this.onEvent('climb', { index: wall.obstacleIndex });
     return true;
   }
 
@@ -249,6 +278,10 @@ export class Game {
     this.apex = p.y;
     p.grounded = inside(p.x, p.z, c.wall);
     p.platformIndex = p.grounded ? c.wall.platformIndex : -1;
+    if (p.grounded && c.wall.obstacleIndex === -1) {
+      this.onEvent('land', { index: p.platformIndex });
+      this.checkProgress();
+    }
   }
 
   advance(dt, forward, strafe, jumpHeld) {
@@ -262,16 +295,20 @@ export class Game {
     }
     this.coyoteTime = p.grounded ? 0.105 : Math.max(0, this.coyoteTime - dt);
     if (this.jumpBuffer > 0 && this.coyoteTime > 0 && !p.crouched) {
-      p.vy = p.jumpTime > 0 ? 9.15 : 7.4;
+      const vault = p.grounded && forward > .25 && this.vaultTarget();
+      p.vaulting = Boolean(vault);
+      p.vy = vault ? VAULT_LIFT : p.jumpTime > 0 ? 9.15 : 7.4;
+      this.jumped = true;
       p.grounded = false;
       p.platformIndex = -1;
       this.coyoteTime = this.jumpBuffer = 0;
       this.onEvent('jump', {});
+      if (vault) this.onEvent('vault', { index: vault.obstacleIndex });
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
 
     const magnitude = Math.hypot(forward, strafe);
-    const speed = p.speedTime > 0 ? 13 : RUN_SPEED;
+    const speed = (p.speedTime > 0 ? 13 : RUN_SPEED) + (p.vaulting ? VAULT_BOOST : 0);
     const scale = speed / Math.max(1, magnitude);
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
     const goalX = this.rollTime > 0 ? this.rollX * speed : (strafe * cos - forward * sin) * scale;
@@ -295,6 +332,8 @@ export class Game {
     p.grounded = Boolean(descending && hit);
     p.platformIndex = p.grounded ? hit.platformIndex : -1;
     if (p.grounded) {
+      this.jumped = false;
+      p.vaulting = false;
       if (!wasGrounded) {
         if (this.apex - p.y >= HARD_DROP) {
           if (!p.rollArmed) return this.respawn('impact');
@@ -308,6 +347,11 @@ export class Game {
     }
     if (p.y < this.killY) return this.respawn('void');
 
+    this.checkProgress();
+  }
+
+  checkProgress() {
+    const p = this.player;
     this.collectPickups();
     const floor = this.level.platforms[p.platformIndex];
     if (floor?.checkpoint && p.platformIndex > this.checkpointIndex) {
