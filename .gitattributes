@@ -1,0 +1,2 @@
+# The minified bundles contain embedded fonts, textures and shader strings.
+dist/* -diff linguist-generated=true

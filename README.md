@@ -25,10 +25,14 @@ På mobil styrer du med styrespaken til venstre og sveiper for å se rundt. Hold
 
 Bommer du på et tak eller lander for hardt, fortsetter du fra siste sjekkpunkt mens klokka går. Nettleseren lagrer den personlige rekorden din for hver bane. Når du har satt en rekord med mellomtider, viser spillet hvor mye du ligger foran eller bak den på hvert tak.
 
-## Kjør lokalt
+## Spill lokalt
 
-Fra prosjektmappen kjøres `python3 -m http.server 8000`. Åpne [localhost:8000](http://localhost:8000/) i nettleseren. Prosjektet er statisk, og alle spillressurser følger med.
+Åpne `index.html` direkte i nettleseren. Har du lastet ned spillet som ZIP, pakker du ut hele mappen først. Behold `assets/` og `dist/` ved siden av `index.html`. Du trenger verken internett eller en lokal server for å spille.
 
-Kjør spilletestene med `node --test tests/game.test.mjs` (Node.js 22.7 eller nyere).
+## Utvikling
+
+Kjør `npm ci` med Node.js 22.7 eller nyere for å installere byggeverktøyet. Rediger kildefilene i rotmappen. Kjør `npm run build` etter endringer og ta med de oppdaterte filene i `dist/` når du publiserer. Den lokale utgaven og GitHub Pages bruker de samme filene.
+
+`npm test` kjører spilltestene og kontrollerer at filene i `dist/` stemmer med kildekoden.
 
 3D-visningen bruker Three.js under MIT-lisensen. Barlow Condensed og DM Sans er lisensiert under SIL Open Font License. Lisensfilene ligger i `vendor/` og `assets/`.

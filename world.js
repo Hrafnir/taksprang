@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.js';
-import { courseObstacleSurfaces, parkourCamera } from './world-lite.js?v=3';
+import { courseObstacleSurfaces, parkourCamera } from './world-lite.js';
+import fjell from './assets/fjell.webp';
+import skumring from './assets/skumring.webp';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = '#f2efe1';
@@ -213,8 +215,7 @@ class CityGeometry {
 }
 
 function makeSky(port) {
-  const file = port ? 'skumring' : 'fjell';
-  const panorama = new THREE.TextureLoader().load(new URL('./assets/' + file + '.webp', import.meta.url).href);
+  const panorama = new THREE.TextureLoader().load(port ? skumring : fjell);
   panorama.colorSpace = THREE.SRGBColorSpace;
   // Front and back hemispheres meet at mirrored meridians. Taper the poles
   // into solid sky so the panorama never stretches overhead or underfoot.

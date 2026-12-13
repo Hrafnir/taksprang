@@ -1,6 +1,6 @@
-import { courses, Game } from './game.js?v=3';
-import { World } from './world.js?v=3';
-import { LiteWorld } from './world-lite.js?v=3';
+import { courses, Game } from './game.js';
+import { World } from './world.js';
+import { LiteWorld } from './world-lite.js';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';

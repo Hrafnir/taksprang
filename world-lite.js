@@ -1,3 +1,6 @@
+import fjell from './assets/fjell.webp';
+import skumring from './assets/skumring.webp';
+
 // Software 3D renderer for devices without WebGL. Geometry uses the same world
 // coordinates as the physics engine (+y up, forward along -z).
 const NEAR = 0.16;
@@ -400,7 +403,7 @@ export class LiteWorld {
     this.cache.clear();
     this.haze = rgb(level.id===2?'#465589':'#bed4df');
     this.sky = new Image();
-    this.sky.src = new URL(level.id === 2 ? './assets/skumring.webp' : './assets/fjell.webp', import.meta.url).href;
+    this.sky.src = level.id === 2 ? skumring : fjell;
     addSkyline(this.scene,level,randomSequence(1741+level.id));
     const roofs=level.platforms.map((p,i)=>addPlatform(this.scene,p,level.platforms[i+1],i,level));
     this.scene.push(...courseObstacleSurfaces(level,roofs));
